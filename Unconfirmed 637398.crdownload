@@ -1,0 +1,704 @@
+from flask import Flask, render_template, Response, request, redirect, url_for
+from flask import send_from_directory, send_file
+
+from ultralytics import YOLO
+
+import cv2
+import time
+import pandas as pd
+import os
+
+# EMAIL LIBRARIES
+import smtplib
+
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from email.mime.image import MIMEImage
+
+
+app = Flask(__name__)
+
+
+# =========================================
+# CREATE FOLDERS
+# =========================================
+
+os.makedirs("outputs", exist_ok=True)
+os.makedirs("logs", exist_ok=True)
+os.makedirs("uploads", exist_ok=True)
+os.makedirs("known_faces", exist_ok=True)
+
+
+# =========================================
+# UPLOAD FOLDER
+# =========================================
+
+UPLOAD_FOLDER = "uploads"
+
+app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
+
+
+# =========================================
+# LOAD YOLO MODEL
+# =========================================
+
+model = YOLO("yolov8n.pt")
+
+
+# =========================================
+# GLOBAL CAMERA
+# =========================================
+
+camera_source = 0
+
+cap = None
+
+
+# =========================================
+# RESTRICTED AREA
+# =========================================
+
+x1, y1 = 200, 100
+x2, y2 = 500, 400
+
+
+# =========================================
+# LOG FILE
+# =========================================
+
+log_file = "logs/intrusion_log.csv"
+persons_file = "logs/persons.csv"
+
+if not os.path.exists(persons_file):
+
+    df = pd.DataFrame(
+        columns=["ID", "Name", "Photo"]
+    )
+
+    df.to_csv(
+        persons_file,
+        index=False
+    )
+
+# CREATE CSV IF NOT EXISTS
+
+if not os.path.exists(log_file):
+
+    df = pd.DataFrame(
+        columns=["Event", "Time", "Screenshot"]
+    )
+
+    df.to_csv(log_file, index=False)
+
+
+# =========================================
+# VARIABLES
+# =========================================
+
+last_capture_time = 0
+
+event_count = 0
+
+person_count = 0
+
+
+# =========================================
+# EMAIL CONFIGURATION
+# =========================================
+
+EMAIL_ADDRESS = "vamsisunny7013@gmail.com"
+
+EMAIL_PASSWORD = "cqqf rwwn vnjs swcj"
+
+RECEIVER_EMAIL = "vamsisunny7013@gmail.com"
+
+
+# =========================================
+# SEND EMAIL ALERT
+# =========================================
+
+def send_email_alert(image_path):
+
+    subject = "Intrusion Detected!"
+
+    body = "Alert! Intrusion detected in restricted area."
+
+    msg = MIMEMultipart()
+
+    msg["From"] = EMAIL_ADDRESS
+    msg["To"] = RECEIVER_EMAIL
+    msg["Subject"] = subject
+
+    msg.attach(MIMEText(body, "plain"))
+
+    # ATTACH IMAGE
+
+    with open(image_path, "rb") as f:
+
+        img_data = f.read()
+
+        image = MIMEImage(
+            img_data,
+            name=os.path.basename(image_path)
+        )
+
+        msg.attach(image)
+
+    # SEND EMAIL
+
+    server = smtplib.SMTP(
+        "smtp.gmail.com",
+        587
+    )
+
+    server.starttls()
+
+    server.login(
+        EMAIL_ADDRESS,
+        EMAIL_PASSWORD
+    )
+
+    server.send_message(msg)
+
+    server.quit()
+
+    print("Email Alert Sent")
+
+
+# =========================================
+# INITIALIZE CAMERA
+# =========================================
+
+def initialize_camera(source):
+
+    global cap
+
+    if cap is not None:
+
+        cap.release()
+
+    cap = cv2.VideoCapture(source)
+
+
+# =========================================
+# SOURCE PAGE
+# =========================================
+
+@app.route("/")
+def source_page():
+
+    return render_template("source.html")
+
+
+# =========================================
+# USE WEBCAM
+# =========================================
+
+@app.route("/use_webcam")
+def use_webcam():
+
+    global camera_source
+
+    camera_source = 0
+
+    initialize_camera(camera_source)
+
+    return redirect(
+        url_for("dashboard")
+    )
+
+
+# =========================================
+# USE MOBILE CAMERA
+# =========================================
+
+@app.route("/use_mobile", methods=["POST"])
+def use_mobile():
+
+    global camera_source
+
+    mobile_url = request.form["mobile_url"]
+
+    camera_source = mobile_url
+
+    initialize_camera(camera_source)
+
+    return redirect(
+        url_for("dashboard")
+    )
+
+
+# =========================================
+# USE CCTV CAMERA
+# =========================================
+
+@app.route("/use_cctv", methods=["POST"])
+def use_cctv():
+
+    global camera_source
+
+    cctv_url = request.form["cctv_url"]
+
+    camera_source = cctv_url
+
+    initialize_camera(camera_source)
+
+    return redirect(
+        url_for("dashboard")
+    )
+
+
+# =========================================
+# UPLOAD VIDEO
+# =========================================
+
+@app.route("/upload_video", methods=["POST"])
+def upload_video():
+
+    global camera_source
+
+    file = request.files["video_file"]
+
+    if file:
+
+        filepath = os.path.join(
+            app.config["UPLOAD_FOLDER"],
+            file.filename
+        )
+
+        file.save(filepath)
+
+        camera_source = filepath
+
+        initialize_camera(camera_source)
+
+    return redirect(
+        url_for("dashboard")
+    )
+
+# =========================================
+# REGISTER PAGE
+# =========================================
+
+@app.route("/register")
+def register():
+
+    return render_template(
+        "register.html"
+    )
+
+
+# =========================================
+# REGISTER PERSON
+# =========================================
+
+@app.route(
+    "/register_person",
+    methods=["POST"]
+)
+def register_person():
+
+    name = request.form["name"]
+
+    photo = request.files["photo"]
+
+    filename = f"{name}.jpg"
+
+    save_path = os.path.join(
+        "known_faces",
+        filename
+    )
+
+    photo.save(save_path)
+
+    df = pd.read_csv(
+        persons_file
+    )
+
+    new_id = len(df) + 1
+
+    new_row = pd.DataFrame({
+
+        "ID": [new_id],
+
+        "Name": [name],
+
+        "Photo": [filename]
+
+    })
+
+    new_row.to_csv(
+
+        persons_file,
+
+        mode="a",
+
+        header=False,
+
+        index=False
+    )
+
+    return redirect(
+        url_for("register")
+    )
+# =========================================
+# MANAGE PERSONS
+# =========================================
+
+@app.route("/persons")
+def persons():
+
+    if os.path.exists(persons_file):
+
+        persons_data = pd.read_csv(
+            persons_file
+        )
+
+        persons_data = persons_data.to_dict(
+            orient="records"
+        )
+
+    else:
+
+        persons_data = []
+
+    return render_template(
+        "persons.html",
+        persons=persons_data
+    )
+# =========================================
+# DELETE PERSON
+# =========================================
+
+@app.route("/delete_person/<int:id>")
+def delete_person(id):
+
+    df = pd.read_csv(
+        persons_file
+    )
+
+    row = df[df["ID"] == id]
+
+    if not row.empty:
+
+        filename = row.iloc[0]["Photo"]
+
+        image_path = os.path.join(
+            "known_faces",
+            filename
+        )
+
+        if os.path.exists(image_path):
+
+            os.remove(image_path)
+
+        df = df[df["ID"] != id]
+
+        df.to_csv(
+            persons_file,
+            index=False
+        )
+
+    return redirect(
+        url_for("persons")
+    )
+
+# =========================================
+# DASHBOARD
+# =========================================
+
+@app.route("/dashboard")
+def dashboard():
+
+    total_intrusions = 0
+
+    last_intrusion = "No Intrusion"
+
+    if os.path.exists(log_file):
+
+        logs = pd.read_csv(log_file)
+
+        total_intrusions = len(logs)
+
+        if total_intrusions > 0:
+
+            last_intrusion = logs.iloc[-1]["Time"]
+
+    return render_template(
+        "index.html",
+        total_intrusions=total_intrusions,
+        last_intrusion=last_intrusion
+    )
+
+
+# =========================================
+# PERSON COUNT API
+# =========================================
+
+@app.route("/person_count")
+def get_person_count():
+
+    global person_count
+
+    return {
+        "count": person_count
+    }
+
+
+# =========================================
+# VIDEO FEED
+# =========================================
+
+@app.route("/video")
+def video():
+
+    return Response(
+        generate_frames(),
+        mimetype="multipart/x-mixed-replace; boundary=frame"
+    )
+
+
+# =========================================
+# GENERATE FRAMES
+# =========================================
+
+def generate_frames():
+
+    global last_capture_time
+    global event_count
+    global person_count
+
+    while True:
+
+        success, frame = cap.read()
+
+        if not success:
+            break
+
+        intrusion_detected = False
+
+        person_count = 0
+
+        # YOLO DETECTION
+
+        results = model(frame)
+
+        # DRAW RESTRICTED AREA
+
+        cv2.rectangle(
+            frame,
+            (x1, y1),
+            (x2, y2),
+            (255, 0, 0),
+            3
+        )
+
+        for result in results:
+
+            boxes = result.boxes
+
+            for box in boxes:
+
+                cls = int(box.cls[0])
+
+                # PERSON CLASS
+
+                if cls == 0:
+
+                    person_count += 1
+
+                    x_min, y_min, x_max, y_max = map(
+                        int,
+                        box.xyxy[0]
+                    )
+
+                    # PERSON BOX
+
+                    cv2.rectangle(
+                        frame,
+                        (x_min, y_min),
+                        (x_max, y_max),
+                        (0, 255, 0),
+                        2
+                    )
+
+                    # CENTER POINT
+
+                    center_x = (
+                        x_min + x_max
+                    ) // 2
+
+                    center_y = (
+                        y_min + y_max
+                    ) // 2
+
+                    cv2.circle(
+                        frame,
+                        (center_x, center_y),
+                        5,
+                        (0, 0, 255),
+                        -1
+                    )
+
+                    # INTRUSION DETECTION
+
+                    if (
+                        x1 < center_x < x2
+                        and
+                        y1 < center_y < y2
+                    ):
+
+                        intrusion_detected = True
+
+                        cv2.putText(
+                            frame,
+                            "INTRUSION DETECTED!",
+                            (50, 50),
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            1,
+                            (0, 0, 255),
+                            3
+                        )
+
+        current_time = time.time()
+
+        # SAVE SCREENSHOT
+
+        if (
+            intrusion_detected
+            and
+            (current_time - last_capture_time > 5)
+        ):
+
+            timestamp = time.strftime(
+                "%Y-%m-%d_%H-%M-%S"
+            )
+
+            filename = (
+                f"outputs/intrusion_{timestamp}.jpg"
+            )
+
+            # SAVE IMAGE
+
+            cv2.imwrite(
+                filename,
+                frame
+            )
+
+            print(
+                "Screenshot Saved:",
+                filename
+            )
+
+            # UPDATE LOGS
+
+            event_count += 1
+
+            new_log = pd.DataFrame({
+
+                "Event": [event_count],
+
+                "Time": [timestamp],
+
+                "Screenshot": [filename]
+
+            })
+
+            new_log.to_csv(
+                log_file,
+                mode="a",
+                header=False,
+                index=False
+            )
+
+            print("Log Updated")
+
+            # SEND EMAIL
+
+            send_email_alert(filename)
+
+            last_capture_time = current_time
+
+        # CONVERT FRAME
+
+        ret, buffer = cv2.imencode(
+            ".jpg",
+            frame
+        )
+
+        frame = buffer.tobytes()
+
+        yield (
+
+            b"--frame\r\n"
+
+            b"Content-Type: image/jpeg\r\n\r\n"
+
+            + frame +
+
+            b"\r\n"
+        )
+
+
+# =========================================
+# HISTORY PAGE
+# =========================================
+
+@app.route("/history")
+def history():
+
+    if os.path.exists(log_file):
+
+        logs = pd.read_csv(log_file)
+
+        logs = logs.to_dict(
+            orient="records"
+        )
+
+    else:
+
+        logs = []
+
+    return render_template(
+        "history.html",
+        logs=logs
+    )
+
+
+# =========================================
+# DOWNLOAD LOGS
+# =========================================
+
+@app.route("/download_logs")
+def download_logs():
+
+    return send_file(
+        log_file,
+        as_attachment=True
+    )
+
+# ACCESS SCREENSHOTS
+
+@app.route("/outputs/<path:filename>")
+def outputs(filename):
+
+    return send_from_directory(
+        "outputs",
+        filename
+    )
+# =========================================
+# SHOW REGISTERED PHOTOS
+# =========================================
+
+@app.route(
+    "/known_faces/<path:filename>"
+)
+def known_faces(filename):
+
+    return send_from_directory(
+        "known_faces",
+        filename
+    )
+if __name__ == "__main__":
+
+    app.run(debug=True)

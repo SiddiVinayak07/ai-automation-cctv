@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<title>Registered Persons</title>
+
+<style>
+
+body{
+    background:#0f172a;
+    color:white;
+    font-family:Arial;
+    text-align:center;
+}
+
+table{
+
+    width:90%;
+    margin:auto;
+
+    border-collapse:collapse;
+}
+
+th,td{
+
+    border:1px solid white;
+
+    padding:10px;
+}
+
+img{
+
+    width:100px;
+    border-radius:10px;
+}
+
+a{
+
+    background:red;
+
+    color:white;
+
+    padding:8px 15px;
+
+    text-decoration:none;
+
+    border-radius:5px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>Registered Persons</h1>
+
+<h3>
+
+Total Persons:
+{{ persons|length }}
+
+</h3>
+
+<table>
+
+<tr>
+
+<th>ID</th>
+
+<th>Name</th>
+
+<th>Photo</th>
+
+<th>Action</th>
+
+</tr>
+
+{% for person in persons %}
+
+<tr>
+
+<td>{{ person.ID }}</td>
+
+<td>{{ person.Name }}</td>
+
+<td>
+
+<img
+src="/known_faces/{{ person.Photo }}"
+>
+
+</td>
+
+<td>
+
+<a href="/delete_person/{{ person.ID }}">
+
+Delete
+
+</a>
+
+</td>
+
+</tr>
+
+{% endfor %}
+
+</table>
+
+<br>
+
+<a href="/register">
+
+Register New Person
+
+</a>
+
+</body>
+
+</html>

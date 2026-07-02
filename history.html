@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Intrusion History</title>
+
+    <style>
+
+        *{
+            margin:0;
+            padding:0;
+            box-sizing:border-box;
+            font-family:Arial;
+        }
+
+        body{
+            background:#0f172a;
+            color:white;
+            padding:30px;
+        }
+
+        h1{
+            text-align:center;
+            margin-bottom:30px;
+            color:red;
+        }
+
+        .top-buttons{
+            text-align:center;
+            margin-bottom:30px;
+        }
+
+        .top-buttons a{
+            text-decoration:none;
+        }
+
+        .top-buttons button{
+            padding:12px 20px;
+            background:red;
+            color:white;
+            border:none;
+            border-radius:8px;
+            cursor:pointer;
+            font-size:16px;
+        }
+
+        .top-buttons button:hover{
+            background:#ff4444;
+        }
+
+        table{
+            width:100%;
+            border-collapse:collapse;
+            background:#1e293b;
+            border-radius:15px;
+            overflow:hidden;
+        }
+
+        th{
+            background:red;
+            padding:15px;
+        }
+
+        td{
+            padding:15px;
+            text-align:center;
+            border-bottom:1px solid #334155;
+        }
+
+        img{
+            width:220px;
+            border-radius:10px;
+            border:2px solid red;
+        }
+
+        tr:hover{
+            background:#334155;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+    <h1>Intrusion Detection History</h1>
+
+    <div class="top-buttons">
+
+        <a href="/dashboard">
+            <button>Back To Dashboard</button>
+        </a>
+
+    </div>
+
+
+    <table>
+
+        <tr>
+            <th>Event</th>
+            <th>Time</th>
+            <th>Screenshot</th>
+        </tr>
+
+        {% for log in logs %}
+
+        <tr>
+
+            <td>{{ log.Event }}</td>
+
+            <td>{{ log.Time }}</td>
+
+            <td>
+                <img src="/{{ log.Screenshot }}">
+            </td>
+
+        </tr>
+
+        {% endfor %}
+
+    </table>
+
+</body>
+
+</html>

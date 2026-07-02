@@ -1,0 +1,126 @@
+from ultralytics import YOLO
+import cv2
+import time
+import pandas as pd
+import os
+
+# Load YOLO model
+model = YOLO("yolov8n.pt")
+
+# Open webcam
+cap = cv2.VideoCapture(0)
+
+# Restricted Area
+x1, y1 = 200, 100
+x2, y2 = 500, 400
+
+# Delay between screenshots
+last_capture_time = 0
+
+# Log file path
+log_file = "logs/intrusion_log.csv"
+
+# Create CSV if not exists
+if not os.path.exists(log_file):
+    df = pd.DataFrame(columns=["Event", "Time", "Screenshot"])
+    df.to_csv(log_file, index=False)
+
+event_count = 0
+
+while True:
+    ret, frame = cap.read()
+
+    if not ret:
+        break
+
+    # YOLO detection
+    results = model(frame)
+
+    # Draw restricted area
+    cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 3)
+
+    intrusion_detected = False
+
+    for result in results:
+        boxes = result.boxes
+
+        for box in boxes:
+            cls = int(box.cls[0])
+
+            # Person class
+            if cls == 0:
+
+                x_min, y_min, x_max, y_max = map(int, box.xyxy[0])
+
+                # Draw person box
+                cv2.rectangle(frame,
+                              (x_min, y_min),
+                              (x_max, y_max),
+                              (0, 255, 0),
+                              2)
+
+                # Center point
+                center_x = (x_min + x_max) // 2
+                center_y = (y_min + y_max) // 2
+
+                # Draw center point
+                cv2.circle(frame,
+                           (center_x, center_y),
+                           5,
+                           (0, 0, 255),
+                           -1)
+
+                # Intrusion check
+                if x1 < center_x < x2 and y1 < center_y < y2:
+
+                    intrusion_detected = True
+
+                    cv2.putText(frame,
+                                "INTRUSION DETECTED!",
+                                (50, 50),
+                                cv2.FONT_HERSHEY_SIMPLEX,
+                                1,
+                                (0, 0, 255),
+                                3)
+
+    current_time = time.time()
+
+    # Save screenshot + log
+    if intrusion_detected and (current_time - last_capture_time > 5):
+
+        timestamp = time.strftime("%Y-%m-%d_%H-%M-%S")
+
+        filename = f"outputs/intrusion_{timestamp}.jpg"
+
+        # Save image
+        cv2.imwrite(filename, frame)
+
+        print("Screenshot Saved:", filename)
+
+        # Update log
+        event_count += 1
+
+        new_log = pd.DataFrame({
+            "Event": [event_count],
+            "Time": [timestamp],
+            "Screenshot": [filename]
+        })
+
+        new_log.to_csv(log_file,
+                       mode='a',
+                       header=False,
+                       index=False)
+
+        print("Log Updated")
+
+        last_capture_time = current_time
+
+    # Show output
+    cv2.imshow("AI Intrusion Detection", frame)
+
+    # Exit
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+cap.release()
+cv2.destroyAllWindows()
